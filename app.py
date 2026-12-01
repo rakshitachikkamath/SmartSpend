@@ -4,11 +4,17 @@ import pandas as pd
 import plotly.express as px
 
 from datetime import date
+
 from modules.budget import (
     set_monthly_budget,
     get_budget_recommendation
 )
-from modules.expenses import add_expense, get_expenses
+
+from modules.expenses import (
+    add_expense,
+    get_expenses
+)
+
 from modules.analytics import (
     get_total_expenses,
     get_category_expenses,
@@ -16,6 +22,14 @@ from modules.analytics import (
     get_average_expense
 )
 
+from modules.ml_models import (
+    predict_next_month,
+    detect_anomalies,
+    evaluate_prediction_model
+)
+
+
+# PAGE CONFIGURATION
 st.set_page_config(
     page_title="SmartSpend",
     page_icon="💰",
@@ -25,7 +39,8 @@ st.set_page_config(
 st.title("💰 SmartSpend")
 st.caption("Smart Personal Expense Intelligence System")
 
-# Sidebar
+
+# SIDEBAR NAVIGATION
 st.sidebar.title("Navigation")
 
 page = st.sidebar.radio(
@@ -39,14 +54,14 @@ page = st.sidebar.radio(
     ]
 )
 
-# DASHBOARD
+
+# 1. DASHBOARD
 if page == "Dashboard":
 
     st.header("Expense Analytics Dashboard")
 
     total = get_total_expenses()
     average = get_average_expense()
-
     expenses = get_expenses()
 
     col1, col2, col3 = st.columns(3)
@@ -77,7 +92,10 @@ if page == "Dashboard":
                 hole=0.4
             )
 
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(
+                fig,
+                width="stretch"
+            )
 
         else:
             st.info("No expense data available.")
@@ -101,13 +119,16 @@ if page == "Dashboard":
                 title="Monthly Expense Report"
             )
 
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(
+                fig,
+                width="stretch"
+            )
 
         else:
             st.info("No monthly data available.")
 
 
-# ADD EXPENSE
+# 2. ADD EXPENSE
 elif page == "Add Expense":
 
     st.header("Add New Expense")
@@ -170,7 +191,7 @@ elif page == "Add Expense":
                     st.error(f"Error: {error}")
 
 
-# TRANSACTIONS
+# 3. TRANSACTIONS
 elif page == "Transactions":
 
     st.header("Transaction History")
@@ -183,7 +204,9 @@ elif page == "Transactions":
 
         df["amount"] = df["amount"].astype(float)
 
-        keyword = st.text_input("Search by expense title")
+        keyword = st.text_input(
+            "Search by expense title"
+        )
 
         if keyword:
 
@@ -197,7 +220,7 @@ elif page == "Transactions":
 
         st.dataframe(
             df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 
@@ -205,74 +228,100 @@ elif page == "Transactions":
 
         st.info("No transactions available.")
 
-# BUDGET MANAGEMENT PAGE
-elif page == "Budget Management":
 
-    st.header("💰 Budget Management")
+# 4. ML PREDICTIONS
 
-    st.write("Set and monitor your monthly spending budget.")
+# 4. ML PREDICTIONS
+elif page == "ML Predictions":
 
-    budget_amount = st.number_input(
-        "Enter Monthly Budget (₹)",
-        min_value=1.0,
-        value=15000.0,
-        step=500.0
+    st.header("🤖 Machine Learning Predictions")
+
+    st.write(
+        "Analyze your spending patterns using machine learning."
     )
-
-    if st.button("Save Budget"):
-
-        try:
-            set_monthly_budget(budget_amount)
-
-            st.success("Monthly budget saved successfully!")
-
-        except Exception as error:
-            st.error(f"Error: {error}")
 
     st.divider()
 
-    st.subheader("Your Budget Summary")
+    # MONTHLY EXPENSE PREDICTION
+    st.subheader("📈 Next Month Expense Prediction")
 
-    result = get_budget_recommendation()
+    try:
 
-    if result.get("status") == "No budget":
+        prediction, error_message = predict_next_month()
 
-        st.info(result["message"])
+        if error_message:
 
-    else:
+            st.info(error_message)
 
-        col1, col2, col3 = st.columns(3)
+        elif prediction is not None:
 
-        col1.metric(
-            "Monthly Budget",
-            f"₹{result['budget']:,.2f}"
-        )
+            st.metric(
+                "Predicted Next Month Expense",
+                f"₹{prediction:,.2f}"
+            )
 
-        col2.metric(
-            "Amount Spent",
-            f"₹{result['spending']:,.2f}"
-        )
+    except Exception as error:
 
-        col3.metric(
-            "Remaining",
-            f"₹{result['remaining']:,.2f}"
-        )
+        st.error(f"Prediction error: {error}")
 
-        st.subheader("Budget Utilization")
+    st.divider()
 
-        st.progress(
-            min(result["percentage"] / 100, 1.0)
-        )
+    # UNUSUAL EXPENSE DETECTION
+    st.subheader("🔍 Unusual Expense Detection")
 
-        st.write(
-            f"{result['percentage']}% of your budget used"
-        )
+    try:
 
-        if result["percentage"] >= 100:
-            st.error(result["message"])
+        anomalies, error_message = detect_anomalies()
 
-        elif result["percentage"] >= 80:
-            st.warning(result["message"])
+        if error_message:
+
+            st.info(error_message)
+
+        elif anomalies is not None and not anomalies.empty:
+
+            st.warning(
+                f"{len(anomalies)} unusual expense(s) detected."
+            )
+
+            st.dataframe(
+                anomalies,
+                width="stretch",
+                hide_index=True
+            )
 
         else:
-            st.success(result["message"])
+
+            st.success("No unusual expenses detected.")
+
+    except Exception as error:
+
+        st.error(f"Anomaly detection error: {error}")
+
+    st.divider()
+
+    # MODEL EVALUATION
+    st.subheader("📊 Prediction Model Evaluation")
+
+    try:
+
+        mae, error_message = evaluate_prediction_model()
+
+        if error_message:
+
+            st.info(error_message)
+
+        elif mae is not None:
+
+            st.metric(
+                "Mean Absolute Error (MAE)",
+                f"₹{mae:,.2f}"
+            )
+
+            st.caption(
+                "MAE represents the average absolute prediction error. "
+                "Lower values indicate better predictions."
+            )
+
+    except Exception as error:
+
+        st.error(f"Model evaluation error: {error}")
